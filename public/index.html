@@ -297,14 +297,28 @@ async function finalize(ivnums, { uspsConfirmed = false, label = '' } = {}) {
   const names = ivnums.map(iv => { const r = rows.find(x => x.ivnum === iv); return `• ${iv}${r ? `  ${r.customer || ''}  ${money(r.total)}` : ''}`; }).join('\n');
   const msg = (label ? label + '\n\n' : '') + (status.dryRun ? `DRY RUN (nothing changes in Priority). Test these ${ivnums.length} invoice(s)?\n\n${names}` : `FINALISE these ${ivnums.length} invoice(s) in Priority? This cannot be undone.\n\n${names}`);
   if (!confirm(msg)) return;
-  openDrawer(`Finalising ${ivnums.length}…`, el('p', { class:'muted', text:'Re-checking each invoice in Priority, then pressing the finalise button. Keep this open.' }));
+  const live = el('table', { class:'steps' });
+  const showSteps = (title, job) => {
+    live.replaceChildren();
+    for (const st of job.steps || []) live.append(el('tr', {}, el('td', { class:'muted small nw', text: st.sec + 's' }), el('td', { class:'mono small', text: st.ivnum }), el('td', { class: /^Failed/.test(st.text) ? 'c-fail' : '', text: st.text })));
+    openDrawer(title, el('div', {}, live));
+  };
+  showSteps(`Finalising ${ivnums.length}…`, { steps: [{ sec: 0, ivnum: '', text: 'Sending to the server…' }] });
   try {
-    const res = await post('/api/finalize', { ivnums, uspsConfirmed, confirmed: true, confirmedIvnums: ivnums });
+    const { jobId } = await post('/api/finalize', { ivnums, uspsConfirmed, confirmed: true, confirmedIvnums: ivnums });
+    let job;
+    for (;;) {
+      await new Promise(r => setTimeout(r, 1000));
+      try { job = await api('/api/finalize/job/' + jobId); } catch (e) { if (/no longer/.test(e.message)) throw e; continue; }
+      if (job.done) break;
+      showSteps(`Finalising ${job.results.length + 1} of ${ivnums.length}…`, job);
+    }
     const t = el('table', { class:'steps' });
-    for (const r of res.results) t.append(el('tr', {}, el('td', { class: r.ok ? 'c-pass' : 'c-fail', text: r.ok ? '✓' : '✕' }), el('td', { class:'mono', text:r.ivnum }), el('td', { text: r.ok ? (r.dryRun ? 'Would be finalised (dry run)' : r.already ? `Already final${r.newIvnum ? ' as ' + r.newIvnum : ''}` : `Finalised as ${r.newIvnum || r.ivnum}`) : r.error })));
-    const okN = res.results.filter(r => r.ok).length;
-    openDrawer(`${okN} of ${res.results.length} ${res.dryRun ? 'passed (dry run)' : 'finalised'}`, t);
-  } catch (e) { openDrawer('Finalise failed', el('p', { text:String(e.message || e) })); }
+    for (const r of job.results) t.append(el('tr', {}, el('td', { class: r.ok ? 'c-pass' : 'c-fail', text: r.ok ? '✓' : '✕' }), el('td', { class:'mono', text:r.ivnum }), el('td', { text: r.ok ? (r.dryRun ? 'Would be finalised (dry run)' : r.already ? `Already final${r.newIvnum ? ' as ' + r.newIvnum : ''}` : `Finalised as ${r.newIvnum || r.ivnum}`) : r.error })));
+    const okN = job.results.filter(r => r.ok).length;
+    showSteps('', job);
+    openDrawer(`${okN} of ${job.results.length} ${job.dryRun ? 'passed (dry run)' : 'finalised'}`, el('div', {}, t, el('h4', { text:'Steps' }), live));
+  } catch (e) { openDrawer('Finalise failed', el('div', {}, el('p', { text:String(e.message || e) }), live)); }
   selected.clear(); refresh();
 }
 

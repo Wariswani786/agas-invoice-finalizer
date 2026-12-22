@@ -1,6 +1,7 @@
 'use strict';
 const path = require('path');
 const express = require('express');
+const crypto = require('crypto');
 const config = require('./config');
 const { open } = require('./db');
 const { createEngine } = require('./engine');
@@ -10,6 +11,7 @@ const carriers = require('./carriers');
 const priority = config.mock ? require('./mock').priority : require('./priority');
 const track = config.mock ? require('./mock').track : undefined;
 
+const jobs = new Map(); // finalise jobs in progress or recently finished
 const LISTS = {
   ready: `stage='ready'`,
   usps: `stage='usps_manual'`,
@@ -59,7 +61,7 @@ async function main() {
       user: req.user, authEnabled: auth.enabled(),
       mock: config.mock, mode: config.finalizeMode, dryRun: config.dryRun, intervalMin: config.intervalMin, moveRule: config.moveRule,
       finalizeProcedure: config.finalizeProcedure, memoAuto: !!config.memoSubform, watch: config.watchStatuses,
-      running: engine.state.running, progress: engine.state.progress, lastRun: engine.state.lastRun, nextRun: engine.state.nextRun,
+      running: engine.state.running, finalizing: [...jobs.values()].filter(j => !j.done).length, progress: engine.state.progress, lastRun: engine.state.lastRun, nextRun: engine.state.nextRun,
       lastError: engine.state.lastError, lastSummary: engine.state.lastSummary, counts, byCarrier, byStatus,
       rate: carriers.rateStats(), db: config.db.url.startsWith('libsql') ? 'Turso' : 'local file',
     });
@@ -129,12 +131,26 @@ async function main() {
     const confirmed = Array.isArray(req.body?.confirmedIvnums) ? req.body.confirmedIvnums.map(String) : [];
     if (!ivnums.length || req.body?.confirmed !== true || ivnums.some(iv => !confirmed.includes(iv)))
       return res.status(400).json({ error: 'Each invoice must be confirmed before it is finalised' });
-    const results = [];
-    for (const ivnum of ivnums) {
-      try { results.push({ ivnum, ...(await engine.finalizeOne(ivnum, who(req), { uspsConfirmed })) }); }
-      catch (e) { await engine.log('error', ivnum, `Finalise failed: ${e.message}`); results.push({ ivnum, ok: false, error: e.message }); }
-    }
-    res.json({ dryRun: config.dryRun, results });
+    // Run in the background and let the page poll for live steps, so a long finalise never looks stuck.
+    const id = crypto.randomBytes(8).toString('hex'), t0 = Date.now();
+    const job = { id, by: who(req), dryRun: config.dryRun, startedAt: new Date().toISOString(), done: false, steps: [], results: [] };
+    jobs.set(id, job);
+    (async () => {
+      for (const ivnum of ivnums) {
+        const step = text => job.steps.push({ ivnum, text, sec: Math.round((Date.now() - t0) / 100) / 10 });
+        try { job.results.push({ ivnum, ...(await engine.finalizeOne(ivnum, job.by, { uspsConfirmed, step })) }); }
+        catch (e) { step(`Failed: ${e.message}`); await engine.log('error', ivnum, `Finalise failed: ${e.message}`).catch(() => {}); job.results.push({ ivnum, ok: false, error: e.message }); }
+      }
+      job.done = true; job.finishedAt = new Date().toISOString();
+      setTimeout(() => jobs.delete(id), 60 * 60 * 1000);
+    })();
+    res.json({ jobId: id });
+  });
+
+  app.get('/api/finalize/job/:id', (req, res) => {
+    const job = jobs.get(req.params.id);
+    if (!job) return res.status(404).json({ error: 'This finalise job is no longer on the server (the app may have restarted). Check the Finalised list.' });
+    res.json(job);
   });
 
   app.post('/api/test-invoice', async (req, res) => {

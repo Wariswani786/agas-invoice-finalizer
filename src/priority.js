@@ -154,13 +154,14 @@ function withTimeout(promise, ms, what) {
 }
 
 /** Walk a procedure's dialogs: confirm messages, refuse anything that asks for input. */
-async function runProcedure(form, ename, messages) {
+async function runProcedure(form, ename, messages, say = () => {}) {
   let step = await withTimeout(form.activateStart(ename, 'P', () => {}), 90000, 'finalise button');
   for (let i = 0; i < 15 && step; i++) {
     if (step.type === 'end') break;
     const proc = step.proc;
     if (step.type === 'message') {
       messages.push({ type: step.messagetype, message: step.message });
+      say(`Priority ${step.messagetype || 'message'}: ${step.message}`);
       if (step.messagetype === 'error') { await proc.message(0).catch(() => {}); throw new Error(`Priority: ${step.message}`); }
       step = await withTimeout(proc.message(1), 90000, 'confirmation');
       continue;
@@ -184,7 +185,7 @@ const errorsIn = messages => messages.filter(m => m && (m.type === 'error' || m.
  * press "Finalize Invoice/Memo AGAS", answer its confirmations, then confirm
  * through OData that FINAL = 'Y'.
  */
-async function finalizeInvoice(ivnum, { clearChecking: uncheck = false } = {}) {
+async function finalizeInvoice(ivnum, { clearChecking: uncheck = false, step = () => {} } = {}) {
   if (!config.finalizeProcedure) throw new Error('FINALIZE_PROCEDURE is not set, so the system cannot press the finalise button');
   const before = await getInvoice(ivnum);
   const iv = before.iv;
@@ -192,13 +193,17 @@ async function finalizeInvoice(ivnum, { clearChecking: uncheck = false } = {}) {
   const messages = [];
   let form;
   try {
+    step('Opening Sales Invoices in Priority (Web SDK)');
     ({ form } = await openInvoiceForm(ivnum, messages));
+    step('Found the invoice in the form');
     if (uncheck) {
       await form.fieldUpdate('CHECKING', '');
       await form.saveRow(0);
       messages.push({ type: 'information', message: 'Checking box cleared' });
     }
-    await runProcedure(form, config.finalizeProcedure, messages);
+    step(`Pressing "${config.finalizeProcedure}" and answering its confirmations`);
+    await runProcedure(form, config.finalizeProcedure, messages, step);
+    step('Button finished');
     const errs = errorsIn(messages);
     if (errs.length) throw new Error(`Priority: ${errs.join('; ')}`);
   } catch (e) {
@@ -212,6 +217,7 @@ async function finalizeInvoice(ivnum, { clearChecking: uncheck = false } = {}) {
   }
   // Finalising gives the invoice a new number (e.g. T219912 -> IN264043816),
   // so confirm by Priority's internal id (IV), which does not change.
+  step('Reading the invoice back from Priority to confirm it is final');
   const after = await getInvoiceById(iv);
   if (!after) throw new Error(`Finalise ran but invoice id ${iv} could not be found afterwards. Check ${ivnum} in Priority`);
   if (after.final !== 'Y') throw new Error('Finalise ran but Priority still shows the invoice as not final');

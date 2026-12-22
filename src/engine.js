@@ -182,8 +182,9 @@ function createEngine({ db, priority, track = carriers.track }) {
    * Finalise one invoice. Re-reads it live and re-runs every check first.
    * uspsConfirmed: the person looked at usps.com and saw it moving.
    */
-  async function finalizeOne(ivnum, by, { uspsConfirmed = false } = {}) {
+  async function finalizeOne(ivnum, by, { uspsConfirmed = false, step = () => {} } = {}) {
     let live;
+    step('Loading the invoice from Priority');
     try { live = await priority.getInvoice(ivnum); }
     catch (e) {
       const f = /404|not found/i.test(e.message) ? await renumberedFinal(ivnum) : null;
@@ -200,7 +201,9 @@ function createEngine({ db, priority, track = carriers.track }) {
         await log('usps', ivnum, `USPS ${tn} confirmed moving by ${by}`);
       }
     }
+    step(`Loaded: ${live.status}, ${live.customer}, order ${live.ordname}. Re-checking tracking, quantities and memo`);
     const ev = await evaluate(live);
+    step(`Checks: A ${ev.a}, B ${ev.b}, C ${ev.c}, D ${ev.d}`);
     if (ev.stage === 'usps_manual') throw new Error('USPS package not confirmed. Check the USPS link, then use Finalise on the USPS row');
     if (ev.stage !== 'ready') throw new Error(`Not ready: ${ev.reason}`);
     if (ev.c === 'manual') throw new Error('Memo remarks not confirmed. Confirm it on the dashboard first');
@@ -210,10 +213,11 @@ function createEngine({ db, priority, track = carriers.track }) {
       await log('dry-run', ivnum, `Would finalise (requested by ${by})${ev.d === 'will_clear' ? ', clearing Checking box first' : ''}`);
       return { ok: true, dryRun: true };
     }
-    const r = await priority.finalizeInvoice(ivnum, { clearChecking: ev.d === 'will_clear' });
+    const r = await priority.finalizeInvoice(ivnum, { clearChecking: ev.d === 'will_clear', step });
     if (ev.d === 'will_clear') await log('info', ivnum, 'Cleared Checking box (Check D)');
     await setFinal(ivnum, { by, finalIvnum: r.newIvnum || null, note: `Final as ${r.newIvnum || ivnum}${r.messages?.length ? '. ' + r.messages.join('; ') : ''}` });
     await log('finalized', ivnum, `Finalised by ${by}, new number ${r.newIvnum || ivnum}`);
+    step(`Final in Priority as ${r.newIvnum || ivnum}`);
     return { ok: true, newIvnum: r.newIvnum };
   }
 

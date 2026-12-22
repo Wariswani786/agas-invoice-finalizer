@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AGAS Invoice Finaliser</title>
+<style>
+:root{
+  --bg:#f4f5f7;--panel:#fff;--side:#0f172a;--side-text:#cbd5e1;--side-active:#1e293b;
+  --text:#16181d;--muted:#667085;--line:#e4e7ec;--soft:#f8fafc;--brand:#1f5fd1;--brand-soft:#e8f0fe;
+  --good:#0aac23;--good-text:#067a1a;--good-soft:#e7f7ea;--warn:#fbb315;--warn-text:#8a5a00;--warn-soft:#fff6e0;
+  --serious:#f18a59;--crit:#dc3c3d;--crit-text:#b42318;--crit-soft:#fdecec;--ring:rgba(16,24,40,.08)}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#0b0d12;--panel:#151821;--side:#0a0c10;--side-text:#a6b0c3;--side-active:#1b2030;
+  --text:#eceef2;--muted:#98a2b3;--line:#262b36;--soft:#1a1e28;--brand:#4c8dff;--brand-soft:#16233d;
+  --good-text:#53c556;--good-soft:#11291a;--warn-text:#f6c454;--warn-soft:#2b2311;--crit-text:#ff8a8a;--crit-soft:#2e1416;--ring:rgba(255,255,255,.08)}}
+*{box-sizing:border-box}
+body{margin:0;font:14px/1.45 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--bg);color:var(--text)}
+.app{display:grid;grid-template-columns:248px 1fr;min-height:100vh}
+aside{background:var(--side);color:var(--side-text);padding:18px 12px;display:flex;flex-direction:column;gap:4px;position:sticky;top:0;height:100vh;overflow:auto}
+.brand{display:flex;gap:10px;align-items:center;padding:4px 8px 18px;color:#fff}
+.brand .mark{width:34px;height:34px;border-radius:9px;background:var(--brand);display:grid;place-items:center;font-weight:800}
+.brand b{display:block;font-size:14px}.brand small{color:var(--side-text);font-size:11px}
+.navh{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:#64748b;padding:14px 10px 6px}
+.nav{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:8px;cursor:pointer;color:var(--side-text);border:0;background:none;font:inherit;text-align:left;width:100%}
+.nav:hover{background:var(--side-active);color:#fff}.nav.active{background:var(--side-active);color:#fff;font-weight:600}
+.nav .cnt{margin-left:auto;font-size:12px;font-variant-numeric:tabular-nums;background:rgba(255,255,255,.08);padding:1px 8px;border-radius:999px}
+.dot{width:8px;height:8px;border-radius:50%;display:inline-block;flex:none}
+.side-foot{margin-top:auto;padding:12px 10px 0;font-size:12px;border-top:1px solid #1e293b}
+.side-foot button{background:none;border:0;color:var(--side-text);cursor:pointer;padding:0;font:inherit;text-decoration:underline}
+main{min-width:0}
+.top{position:sticky;top:0;z-index:5;background:var(--panel);border-bottom:1px solid var(--line);padding:12px 24px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.top>div:first-child{min-width:0;flex:1 1 320px}.top .sub{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.top h1{font-size:18px;margin:0}.top .sub{color:var(--muted);font-size:12px}
+.grow{flex:1}
+.pill{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;border:1px solid var(--line);font-size:12px;font-weight:600;background:var(--panel);white-space:nowrap}
+.content{padding:20px 24px 40px;max-width:1600px}
+.banner{display:flex;gap:10px;align-items:flex-start;padding:10px 14px;border-radius:10px;margin-bottom:12px;border:1px solid var(--ring);background:var(--panel)}
+.banner.warn{background:var(--warn-soft);border-color:transparent}.banner.crit{background:var(--crit-soft);border-color:transparent}.banner.info{background:var(--brand-soft);border-color:transparent}
+.kpis{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px;margin-bottom:18px}
+.kpi{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px;cursor:pointer;text-align:left;font:inherit;color:inherit}
+.kpi:hover{border-color:var(--muted)}.kpi.active{box-shadow:0 0 0 2px var(--brand) inset}
+.kpi .l{display:flex;gap:8px;align-items:center;font-weight:600;font-size:13px}
+.kpi .n{font-size:30px;font-weight:700;font-variant-numeric:tabular-nums;margin-top:4px;letter-spacing:-.02em}
+.kpi .h{color:var(--muted);font-size:12px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:12px 14px;border-bottom:1px solid var(--line)}
+.toolbar h2{font-size:15px;margin:0 8px 0 0}
+.help{color:var(--muted);font-size:12px;padding:8px 14px;border-bottom:1px solid var(--line);background:var(--soft)}
+input[type=search],input[type=text],select{font:inherit;padding:7px 10px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--text)}
+.btn{font:inherit;font-weight:600;padding:7px 12px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--text);cursor:pointer;white-space:nowrap}
+.btn:hover{border-color:var(--muted)}.btn:disabled{opacity:.45;cursor:not-allowed}
+.btn.primary{background:var(--brand);border-color:transparent;color:#fff}
+.btn.good{background:var(--good);border-color:transparent;color:#fff}
+.btn.sm{padding:4px 9px;font-size:12px}
+.tablewrap{overflow:auto;max-height:calc(100vh - 290px)}
+table{border-collapse:separate;border-spacing:0;width:100%;font-size:13px}
+th,td{padding:10px 12px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{position:sticky;top:0;background:var(--soft);color:var(--muted);font-weight:600;font-size:12px;white-space:nowrap;z-index:1}
+tbody tr:hover td{background:var(--soft)}
+tr.usps td{background:var(--warn-soft)}tr.usps td:first-child{box-shadow:inset 4px 0 0 var(--warn)}
+tr.usps:hover td{background:var(--warn-soft);filter:brightness(.98)}
+td.num{text-align:right;font-variant-numeric:tabular-nums}
+.mono{white-space:nowrap;font-family:ui-monospace,"Cascadia Mono",Consolas,monospace;font-size:12px}
+.muted{color:var(--muted)}.small{font-size:12px}
+a{color:var(--brand);text-decoration:none}a:hover{text-decoration:underline}
+.badge{display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:700;padding:2px 7px;border-radius:6px;border:1px solid var(--line);letter-spacing:.02em;white-space:nowrap}
+.b-ups{background:#f3ece4;color:#5b3a12;border-color:#e4d3bf}.b-fedex{background:#efe9f8;color:#4d1f8c;border-color:#dccff2}.b-usps{background:var(--warn);color:#0b0b0b;border-color:transparent}.b-none{color:var(--muted)}
+@media (prefers-color-scheme:dark){.b-ups{background:#2a2115;color:#e6c79f;border-color:#3d3020}.b-fedex{background:#231a33;color:#c9b2f0;border-color:#352850}}
+.st{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600}
+.chk{display:flex;gap:3px}.chk span{font-size:11px;font-weight:700;padding:1px 5px;border-radius:5px;border:1px solid var(--line)}
+.c-pass{color:var(--good-text);background:var(--good-soft);border-color:transparent!important}.c-fail{color:var(--crit-text);background:var(--crit-soft);border-color:transparent!important}.c-wait{color:var(--muted)}
+.reason{color:var(--muted);max-width:300px;font-size:12px}
+td.nw{white-space:nowrap}
+.empty{padding:48px;text-align:center;color:var(--muted)}
+.actions{display:flex;gap:6px;flex-wrap:wrap}
+.drawer{position:fixed;inset:0 0 0 auto;width:min(620px,96vw);background:var(--panel);border-left:1px solid var(--line);box-shadow:-20px 0 40px rgba(0,0,0,.12);transform:translateX(100%);transition:transform .2s;z-index:20;display:flex;flex-direction:column}
+.drawer.open{transform:none}
+.drawer header{padding:16px 20px;border-bottom:1px solid var(--line);display:flex;gap:10px;align-items:flex-start}
+.drawer .body{padding:16px 20px;overflow:auto}
+.drawer h3{margin:0;font-size:17px}.drawer h4{margin:18px 0 8px;font-size:13px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
+.kv{display:grid;grid-template-columns:150px 1fr;gap:6px 12px;font-size:13px}
+.steps td{padding:7px 8px}
+.timeline{border-left:2px solid var(--line);margin-left:6px;padding-left:14px}
+.timeline div{margin-bottom:10px;position:relative}.timeline div::before{content:"";position:absolute;left:-20px;top:5px;width:10px;height:10px;border-radius:50%;background:var(--panel);border:2px solid var(--brand)}
+.shade{position:fixed;inset:0;background:rgba(0,0,0,.25);z-index:15;display:none}.shade.open{display:block}
+.toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#111827;color:#fff;padding:10px 16px;border-radius:10px;z-index:30;box-shadow:0 8px 24px rgba(0,0,0,.2);max-width:90vw}
+.prog{height:4px;background:var(--line);border-radius:4px;overflow:hidden;width:140px}.prog i{display:block;height:100%;background:var(--brand)}
+.rate{font-size:11px;color:var(--side-text);line-height:1.6}
+@media (max-width:900px){.app{grid-template-columns:1fr}aside{position:static;height:auto}}
+</style>
+</head>
+<body>
+<div class="app">
+  <aside>
+    <div class="brand"><div class="mark">A</div><div><b>Invoice Finaliser</b><small>AGAS · Shipout → Final</small></div></div>
+    <div class="navh">Work queues</div>
+    <div id="navQueues"></div>
+    <div class="navh">Records</div>
+    <div id="navRecords"></div>
+    <div class="side-foot">
+      <div id="rate" class="rate"></div>
+      <div style="margin-top:10px" id="userBox"></div>
+    </div>
+  </aside>
+  <main>
+    <div class="top">
+      <div><h1 id="title">Ready to finalise</h1><div class="sub" id="sub"></div></div>
+      <span class="pill" id="modePill"></span>
+      <span class="pill" id="runPill"></span>
+      <input type="text" id="testIv" placeholder="Invoice e.g. T219912" size="16" aria-label="Invoice number to test">
+      <button class="btn" id="testBtn">Test one invoice</button>
+      <button class="btn primary" id="runNow">Check all now</button>
+    </div>
+    <div class="content">
+      <div id="banners"></div>
+      <div class="kpis" id="kpis"></div>
+      <div class="panel">
+        <div class="toolbar">
+          <h2 id="listTitle"></h2>
+          <input type="search" id="filter" placeholder="Search invoice, order, customer, tracking…" size="32">
+          <select id="fCarrier" aria-label="Carrier"><option value="">All carriers</option><option value="ups">UPS</option><option value="fedex">FedEx</option><option value="usps">USPS</option><option value="none">No carrier</option></select>
+          <select id="fStatus" aria-label="Status"><option value="">All statuses</option></select>
+          <span id="bulk"></span>
+          <div class="grow"></div>
+          <span class="muted small" id="rowCount"></span>
+          <button class="btn sm" id="csv">Export CSV</button>
+        </div>
+        <div class="help" id="help"></div>
+        <div class="tablewrap"><table><thead id="thead"></thead><tbody id="tbody"></tbody></table><div class="empty" id="empty" hidden>Nothing here right now.</div></div>
+      </div>
+    </div>
+  </main>
+</div>
+<div class="shade" id="shade"></div>
+<div class="drawer" id="drawer" role="dialog" aria-modal="true"><header><div class="grow" id="dTitle"></div><button class="btn sm" id="dClose">Close</button></header><div class="body" id="dBody"></div></div>
+
+<script>
+const VIEWS = [
+  { key:'ready', group:'q', label:'Ready to finalise', hint:'All SOP checks pass', color:'var(--good)', help:'Every check passed. Tick and Finalise, or use the button on a row. The system re-checks Priority live before pressing the button.' },
+  { key:'usps', group:'q', label:'USPS to check', hint:'Open USPS, then Finalise', color:'var(--warn)', help:'USPS is checked by eye. Open the USPS link; if the package is moving click “Moving · Finalise”. If not, click “Not yet” and it comes back in 12 hours.' },
+  { key:'memo', group:'q', label:'Memo remarks', hint:'Extra text below the thank-you line', color:'var(--warn)', help:'Move the extra text to the “Invoice/Memo - Remarks - Agas” tab in Priority, then click “Fixed, re-check”.' },
+  { key:'waiting', group:'q', label:'Waiting for carrier', hint:'Label created, no scan yet', color:'var(--muted)', help:'The carrier has not scanned these yet. They are re-checked every cycle.' },
+  { key:'aida', group:'q', label:'Not tracking → Aida', hint:'No scan after 2 days', color:'var(--serious)', help:'No carrier scan more than 2 days after Shipout. Export the CSV and send it to Aida.' },
+  { key:'alfia', group:'q', label:'Qty mismatch → Alfia & Gloria', hint:'Quantity ≠ Balance to Ship', color:'var(--crit)', help:'Quantity and Balance to Ship differ on at least one line. Export the CSV and send it to Alfia and Gloria.' },
+  { key:'fix', group:'q', label:'Fix in Priority', hint:'Bad tracking or carrier errors', color:'var(--crit)', help:'Missing or mistyped tracking numbers, order numbers in the tracking field, carrier exceptions or lookup errors.' },
+  { key:'all', group:'r', label:'All shipments', hint:'Every Shipout invoice with its carrier status', help:'Everything currently in ShipOut Amaz, Shipout eBay and Ship walmart, with the latest UPS/FedEx status.' },
+  { key:'finalized', group:'r', label:'Finalised', hint:'History', color:'var(--good)', help:'Every invoice finalised through this system: the new IN number, who pressed Finalise and when.' },
+  { key:'log', group:'r', label:'Activity log', hint:'What the system did', help:'Every check cycle, USPS mark, finalise and error.' },
+];
+let view = (VIEWS.some(v => v.key === location.hash.slice(1)) ? location.hash.slice(1) : 'ready'), rows = [], status = null, selected = new Set();
+const $ = id => document.getElementById(id);
+const el = (tag, attrs = {}, ...kids) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(attrs)) { if (v == null) continue; if (k === 'class') e.className = v; else if (k === 'text') e.textContent = v; else e.setAttribute(k, v); } for (const k of kids) if (k != null) e.append(k); return e; };
+const on = (e, ev, fn) => (e.addEventListener(ev, fn), e);
+const api = async (path, opts) => { const r = await fetch(path, opts); if (r.status === 401) { location.href = '/login'; throw new Error('signed out'); } if (!r.ok) throw new Error(await r.text()); return r.json(); };
+const post = (path, body = {}) => api(path, { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body) });
+const fmtTime = iso => iso ? new Date(iso).toLocaleString([], { month:'short', day:'numeric', hour:'numeric', minute:'2-digit' }) : '—';
+const ago = iso => { if (!iso) return 'never'; const m = Math.round((Date.now() - Date.parse(iso)) / 60000); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m/60)} h ago` : `${Math.round(m/1440)} d ago`; };
+const money = v => v == null ? '' : '$' + Number(v).toFixed(2);
+function toast(msg) { const t = el('div', { class:'toast', text: msg }); document.body.append(t); setTimeout(() => t.remove(), 4000); }
+
+const carrierOf = tn => /^1Z/i.test(tn) ? 'ups' : /^9\d{19,}$/.test(tn) ? 'usps' : /^\d{12}$|^\d{15}$|^[0-8]\d{19,21}$/.test(tn) ? 'fedex' : 'none';
+const badge = c => el('span', { class:`badge b-${c||'none'}`, text: ({ups:'UPS',fedex:'FedEx',usps:'USPS'})[c] || '—' });
+const trackUrl = (tn, c) => c === 'ups' ? `https://www.ups.com/track?loc=en_US&tracknum=${encodeURIComponent(tn)}` : c === 'usps' ? `https://tools.usps.com/go/TrackConfirmAction?tLabels=${encodeURIComponent(tn)}` : c === 'fedex' ? `https://www.fedex.com/fedextrack/?trknbr=${encodeURIComponent(tn)}` : null;
+const tnLink = (tn, c) => { const u = trackUrl(tn, c); return u ? el('a', { href:u, target:'_blank', rel:'noopener noreferrer', class:'mono', text: tn + ' ↗' }) : el('span', { class:'mono', text: tn }); };
+const isUsps = r => (r.tns || []).some(t => carrierOf(t) === 'usps');
+
+function stageInfo(r) {
+  const m = { ready:['var(--good)','Ready'], usps_manual:['var(--warn)','Check USPS'], memo_cleanup:['var(--warn)','Memo'], waiting:['var(--muted)','Waiting'], stuck:['var(--serious)','Not tracking'], qty_mismatch:['var(--crit)','Qty mismatch'], fix_tracking:['var(--crit)','Fix tracking'], error:['var(--crit)','Error'], carrier_exception:['var(--crit)','Carrier exception'], finalized:['var(--good)','Finalised'], left_shipout:['var(--muted)','Left Shipout'] }[r.stage] || ['var(--muted)', r.stage || 'Pending'];
+  return el('span', { class:'st' }, el('span', { class:'dot', style:`background:${m[0]}` }), m[1]);
+}
+function checks(r) {
+  const cls = v => ['pass','will_clear','n/a'].includes(v) ? 'c-pass' : ['fail','fix','error','stuck','exception'].includes(v) ? 'c-fail' : 'c-wait';
+  const sym = v => ['pass','will_clear'].includes(v) ? '✓' : v === 'n/a' ? '–' : ['fail','fix','error','stuck','exception'].includes(v) ? '✕' : '…';
+  const box = el('div', { class:'chk' });
+  for (const [k, v, n, t] of [['A', r.check_a, r.check_a_note, 'Carrier has the package'], ['B', r.check_b, r.check_b_note, 'Quantity = Balance to Ship'], ['C', r.check_c, r.check_c_note, 'Memo remarks clean'], ['D', r.check_d, r.check_d_note, 'Checking box (eBay/Walmart)']])
+    box.append(el('span', { class: cls(v || 'pending'), title:`${k}. ${t}: ${v || 'pending'}${n ? ' · ' + n : ''}`, text:`${k}${sym(v || 'pending')}` }));
+  return box;
+}
+
+async function loadStatus() {
+  status = await api('/api/status');
+  const c = status.counts;
+  $('modePill').replaceChildren(el('span', { class:'dot', style:`background:${status.dryRun ? 'var(--warn)' : 'var(--good)'}` }), status.dryRun ? 'Dry run · nothing is finalised' : status.mode === 'auto' ? 'Live · auto-finalise' : 'Live · you press Finalise');
+  if (status.running && status.progress) {
+    const p = status.progress, pct = Math.round(100 * p.done / Math.max(1, p.total));
+    $('runPill').replaceChildren(`Checking ${p.done}/${p.total} `, el('span', { class:'prog' }, el('i', { style:`width:${pct}%` })));
+  } else $('runPill').textContent = status.running ? 'Loading from Priority…' : `Checked ${ago(status.lastRun)}${status.nextRun ? ' · next ' + fmtTime(status.nextRun).split(', ').pop() : ''}`;
+  $('sub').textContent = `${c.total} open invoices · ${status.watch.join(' · ')} · every ${status.intervalMin} min · ${status.db}`;
+
+  const b = $('banners'); b.replaceChildren();
+  const ban = (cls, title, text) => b.append(el('div', { class:`banner ${cls}` }, el('b', { text:title }), el('span', { text }) ));
+  if (status.mock) ban('info', 'Demo data.', 'Running on made-up invoices.');
+  if (status.lastError) ban('crit', 'Last check failed:', status.lastError);
+  if (!status.finalizeProcedure) ban('warn', 'Finalise button not linked.', 'Set FINALIZE_PROCEDURE (it is FIR_CLOSEANINVOICE).');
+  if (!status.authEnabled && !status.mock) ban('warn', 'No login set.', 'Anyone who can open this page can finalise. Set DASHBOARD_USERS.');
+
+  const mk = (group, box) => { box.replaceChildren(); for (const v of VIEWS.filter(v => v.group === group)) {
+    const n = v.key === 'finalized' ? c.finalized : v.key === 'all' ? c.total : v.key === 'log' ? null : c[v.key];
+    box.append(on(el('button', { class:'nav' + (v.key === view ? ' active' : '') }, v.color ? el('span', { class:'dot', style:`background:${v.color}` }) : null, el('span', { text:v.label }), n != null ? el('span', { class:'cnt', text:String(n) }) : null), 'click', () => go(v.key)));
+  } };
+  mk('q', $('navQueues')); mk('r', $('navRecords'));
+
+  const k = $('kpis'); k.replaceChildren();
+  for (const [key, n, sub] of [['ready', c.ready, 'Ready to finalise'], ['usps', c.usps, 'USPS to check'], ['waiting', c.waiting, 'Waiting for carrier'], ['aida', c.aida, 'Not tracking > 2 days'], ['alfia', c.alfia, 'Qty mismatch'], ['finalized', c.finalizedToday, 'Finalised, last 24 h']]) {
+    const v = VIEWS.find(x => x.key === key);
+    k.append(on(el('button', { class:'kpi' + (key === view ? ' active' : '') }, el('div', { class:'l' }, el('span', { class:'dot', style:`background:${v.color}` }), v.label), el('div', { class:'n', text:String(n) }), el('div', { class:'h', text: sub })), 'click', () => go(key)));
+  }
+  $('rate').replaceChildren(...status.rate.map(r => el('div', { text:`${r.name}: ${r.lastMinute}/${r.perMinute} per min · ${r.today} today${r.pausedUntil ? ' · paused (rate limit)' : ''}` })));
+  $('userBox').replaceChildren(status.user ? el('span', { text:`Signed in as ${status.user} · ` }) : '', status.authEnabled ? on(el('button', { text:'Sign out' }), 'click', async () => { await fetch('/logout', { method:'POST' }); location.href = '/login'; }) : '');
+}
+
+function go(key) { view = key; history.replaceState(null, '', '#' + key); selected.clear(); $('filter').value = ''; refresh(); }
+
+async function loadList() {
+  const v = VIEWS.find(x => x.key === view);
+  $('title').textContent = v.label; $('listTitle').textContent = v.label; $('help').textContent = v.help;
+  $('csv').hidden = view === 'log';
+  if (view === 'log') { const items = await api('/api/log'); return renderLog(items); }
+  rows = await api('/api/list/' + view);
+  const statuses = [...new Set(rows.map(r => r.status).filter(Boolean))];
+  const cur = $('fStatus').value;
+  $('fStatus').replaceChildren(el('option', { value:'', text:'All statuses' }), ...statuses.map(s => el('option', { value:s, text:s })));
+  if (statuses.includes(cur)) $('fStatus').value = cur;
+  render();
+}
+
+function render() {
+  const f = $('filter').value.trim().toLowerCase(), fc = $('fCarrier').value, fs = $('fStatus').value;
+  const list = rows.filter(r => (!f || [r.ivnum, r.final_ivnum, r.ordname, r.customer, r.reference, ...(r.tns || [])].join(' ').toLowerCase().includes(f))
+    && (!fc || (r.tns || []).some(t => carrierOf(t) === fc) || (fc === 'none' && !(r.tns || []).length))
+    && (!fs || r.status === fs));
+  if (view === 'usps') list.sort((a, b) => String(a.ivdate).localeCompare(String(b.ivdate)));
+  const selectable = view === 'ready';
+  const cols = [selectable ? '' : null, 'Invoice', 'Date', 'Customer', 'Channel', 'Total', 'Tracking', 'Carrier status', view === 'finalized' ? 'Finalised' : 'Checks', view === 'finalized' ? 'By' : 'Stage / why', ''].filter(c => c !== null);
+  const head = el('tr'); for (const c of cols) head.append(el('th', { text:c }));
+  if (selectable) {
+    const all = el('input', { type:'checkbox', 'aria-label':'Select all' });
+    all.checked = list.length > 0 && list.every(r => selected.has(r.ivnum));
+    on(all, 'change', () => { list.forEach(r => all.checked ? selected.add(r.ivnum) : selected.delete(r.ivnum)); render(); });
+    head.firstChild.append(all);
+  }
+  $('thead').replaceChildren(head);
+  const tb = $('tbody'); tb.replaceChildren();
+  for (const r of list) {
+    const usps = isUsps(r);
+    const tr = el('tr', { class: usps && view !== 'finalized' ? 'usps' : null });
+    if (selectable) { const cb = el('input', { type:'checkbox' }); cb.checked = selected.has(r.ivnum); on(cb, 'change', () => { cb.checked ? selected.add(r.ivnum) : selected.delete(r.ivnum); renderBulk(); }); tr.append(el('td', {}, cb)); }
+    tr.append(el('td', {}, on(el('a', { href:'#', class:'mono', text:r.ivnum }), 'click', e => { e.preventDefault(); openInvoice(r.ivnum); }), r.final_ivnum ? el('div', { class:'small', style:'color:var(--good-text)', text:'→ ' + r.final_ivnum }) : el('div', { class:'muted small mono', text:r.ordname || '' })));
+    tr.append(el('td', { class:'small nw', text:r.ivdate || '' }));
+    tr.append(el('td', { text:r.customer || '' }));
+    tr.append(el('td', {}, el('div', { class:'small', text:r.status || '' }), el('div', { class:'muted small', text:r.channel || '' })));
+    tr.append(el('td', { class:'num', text:money(r.total) }));
+    const tdT = el('td');
+    for (const tn of (r.tns || [])) { const c = carrierOf(tn); tdT.append(el('div', { style:'display:flex;gap:6px;align-items:center;margin-bottom:2px' }, badge(c), tnLink(tn, c))); }
+    if (!(r.tns || []).length) tdT.append(el('span', { class:'c-fail small', text:'No tracking' }));
+    tr.append(tdT);
+    const tdS = el('td', { class:'small' });
+    for (const t of (r.tracking || [])) tdS.append(el('div', {}, el('b', { text: t.error ? 'Lookup failed' : (t.status_label || '—') }), el('div', { class:'muted', text: t.error || [t.location, t.checked_at ? 'checked ' + ago(t.checked_at) : ''].filter(Boolean).join(' · ') })));
+    if (usps) tdS.append(el('div', { style:'color:var(--warn-text);font-weight:600', text:'USPS · check by eye' }));
+    tr.append(tdS);
+    if (view === 'finalized') { tr.append(el('td', { class:'small', text: fmtTime(r.finalized_at) })); tr.append(el('td', { class:'small', text: r.finalized_by || '' })); }
+    else { tr.append(el('td', {}, checks(r))); tr.append(el('td', {}, stageInfo(r), el('div', { class:'reason', text: r.stage_reason || '' }))); }
+    tr.append(el('td', {}, rowActions(r, usps)));
+    tb.append(tr);
+  }
+  $('empty').hidden = list.length > 0;
+  $('rowCount').textContent = `${list.length} of ${rows.length}`;
+  renderBulk();
+}
+
+function rowActions(r, usps) {
+  const box = el('div', { class:'actions' });
+  if (view === 'finalized') return box;
+  if (r.stage === 'usps_manual') {
+    for (const tn of (r.tns || []).filter(t => carrierOf(t) === 'usps')) box.append(el('a', { class:'btn sm', href: trackUrl(tn, 'usps'), target:'_blank', rel:'noopener noreferrer', text:'Open USPS ↗' }));
+    box.append(on(el('button', { class:'btn sm good', text:'Moving · Finalise' }), 'click', () => finalize([r.ivnum], { uspsConfirmed:true, label:`You checked USPS and ${r.ivnum} is moving.` })));
+    for (const tn of (r.tns || []).filter(t => carrierOf(t) === 'usps')) box.append(on(el('button', { class:'btn sm', text:'Not yet' }), 'click', async () => { await post('/api/usps/' + encodeURIComponent(tn), { moved:false }); toast(`${r.ivnum}: marked not moving yet`); refresh(); }));
+  } else if (r.stage === 'ready') {
+    if (r.check_c === 'manual') box.append(on(el('button', { class:'btn sm', text:'Memo is clean' }), 'click', async () => { await post(`/api/memo/${encodeURIComponent(r.ivnum)}/confirm`); refresh(); }));
+    box.append(on(el('button', { class:'btn sm primary', text:'Finalise' }), 'click', () => finalize([r.ivnum])));
+  }
+  if (r.stage !== 'usps_manual') box.append(on(el('button', { class:'btn sm', text: r.stage === 'memo_cleanup' ? 'Fixed, re-check' : 'Re-check' }), 'click', async e => { e.target.disabled = true; e.target.textContent = 'Checking…'; await post('/api/recheck/' + encodeURIComponent(r.ivnum)); refresh(); }));
+  return box;
+}
+
+function renderBulk() {
+  const b = $('bulk'); b.replaceChildren();
+  if (view !== 'ready') return;
+  const n = selected.size;
+  b.append(on(el('button', { class:'btn primary', text: status?.dryRun ? `Test-finalise ${n} (dry run)` : `Finalise ${n} selected` }), 'click', () => finalize([...selected])));
+  b.lastChild.disabled = !n;
+}
+
+async function finalize(ivnums, { uspsConfirmed = false, label = '' } = {}) {
+  if (!ivnums.length) return;
+  const msg = (label ? label + '\n\n' : '') + (status.dryRun ? `Dry run: go through every step for ${ivnums.length} invoice(s) without changing Priority.` : `Finalise ${ivnums.length} invoice(s) in Priority (${ivnums.slice(0, 6).join(', ')}${ivnums.length > 6 ? '…' : ''})? This cannot be undone.`);
+  if (!confirm(msg)) return;
+  openDrawer(`Finalising ${ivnums.length}…`, el('p', { class:'muted', text:'Re-checking each invoice in Priority, then pressing the finalise button. Keep this open.' }));
+  try {
+    const res = await post('/api/finalize', { ivnums, uspsConfirmed });
+    const t = el('table', { class:'steps' });
+    for (const r of res.results) t.append(el('tr', {}, el('td', { class: r.ok ? 'c-pass' : 'c-fail', text: r.ok ? '✓' : '✕' }), el('td', { class:'mono', text:r.ivnum }), el('td', { text: r.ok ? (r.dryRun ? 'Would be finalised (dry run)' : r.already ? `Already final${r.newIvnum ? ' as ' + r.newIvnum : ''}` : `Finalised as ${r.newIvnum || r.ivnum}`) : r.error })));
+    const okN = res.results.filter(r => r.ok).length;
+    openDrawer(`${okN} of ${res.results.length} ${res.dryRun ? 'passed (dry run)' : 'finalised'}`, t);
+  } catch (e) { openDrawer('Finalise failed', el('p', { text:String(e.message || e) })); }
+  selected.clear(); refresh();
+}
+
+function renderLog(items) {
+  $('thead').replaceChildren(el('tr', {}, el('th', { text:'Time' }), el('th', { text:'Type' }), el('th', { text:'Invoice' }), el('th', { text:'What happened' })));
+  const tb = $('tbody'); tb.replaceChildren();
+  for (const l of items) tb.append(el('tr', {}, el('td', { class:'small', text:fmtTime(l.at) }), el('td', {}, el('span', { class:'badge', text:l.level })), el('td', { class:'mono', text:l.ivnum || '' }), el('td', { text:l.message })));
+  $('empty').hidden = items.length > 0; $('bulk').replaceChildren(); $('rowCount').textContent = `${items.length} entries`;
+}
+
+function openDrawer(title, body) { $('dTitle').replaceChildren(typeof title === 'string' ? el('h3', { text:title }) : title); $('dBody').replaceChildren(body); $('drawer').classList.add('open'); $('shade').classList.add('open'); }
+function closeDrawer() { $('drawer').classList.remove('open'); $('shade').classList.remove('open'); }
+on($('dClose'), 'click', closeDrawer); on($('shade'), 'click', closeDrawer);
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeDrawer(); });
+
+async function openInvoice(ivnum) {
+  const d = await api('/api/invoice/' + encodeURIComponent(ivnum));
+  const body = el('div');
+  const kv = el('div', { class:'kv' });
+  for (const [k, v] of [['Status', d.status], ['Channel', d.channel], ['Customer', d.customer], ['Order', d.ordname], ['Reference', d.reference], ['Total', money(d.total)], ['Invoice date', d.ivdate], ['Stage', d.stage_reason], ['Final number', d.final_ivnum], ['Finalised', d.finalized_at ? `${fmtTime(d.finalized_at)} by ${d.finalized_by}` : null]])
+    if (v) kv.append(el('div', { class:'muted', text:k }), el('div', { text:v }));
+  body.append(kv, el('h4', { text:'SOP checks' }));
+  const ct = el('table', { class:'steps' });
+  for (const [k, v, n] of [['A · carrier has it', d.check_a, d.check_a_note], ['B · Qty = Balance to Ship', d.check_b, d.check_b_note], ['C · memo remarks', d.check_c, d.check_c_note], ['D · Checking box', d.check_d, d.check_d_note]])
+    ct.append(el('tr', {}, el('td', { style:'white-space:nowrap', text:k }), el('td', { text: v || 'pending' }), el('td', { class:'muted small', text: n || '' })));
+  body.append(ct);
+  for (const tn of d.tns) {
+    const c = carrierOf(tn), t = d.tracking.find(x => x.tn === tn);
+    body.append(el('h4', {}, badge(c), ' ', tnLink(tn, c)));
+    if (c === 'usps') { body.append(el('p', { class:'small', style:'color:var(--warn-text)', text:'USPS is checked by eye: open the link above.' })); continue; }
+    if (!t) { body.append(el('p', { class:'muted small', text:'Not looked up yet.' })); continue; }
+    body.append(el('p', { class:'small' }, el('b', { text: t.error || t.status_label || '' }), el('span', { class:'muted', text: ` · checked ${fmtTime(t.checked_at)}` })));
+    const tl = el('div', { class:'timeline' });
+    for (const e of t.events) tl.append(el('div', {}, el('div', { text:e.desc || '' }), el('div', { class:'muted small', text:[[e.city, e.state].filter(Boolean).join(', '), e.time].filter(Boolean).join(' · ') })));
+    body.append(tl);
+  }
+  if (d.log.length) { body.append(el('h4', { text:'History' })); for (const l of d.log) body.append(el('div', { class:'small', style:'margin-bottom:4px' }, el('span', { class:'muted', text: fmtTime(l.at) + '  ' }), l.message)); }
+  openDrawer(el('div', {}, el('h3', { class:'mono', text:d.ivnum }), el('div', { class:'muted small', text:d.customer || '' })), body);
+}
+
+async function testInvoice(execute) {
+  const ivnum = $('testIv').value.trim();
+  if (!ivnum) return $('testIv').focus();
+  if (execute && !confirm(`Finalise ${ivnum} in Priority? This cannot be undone.`)) return;
+  openDrawer(`Testing ${ivnum}…`, el('p', { class:'muted', text:'Checking Priority, the carrier and the Web SDK. This can take up to a minute.' }));
+  try {
+    const r = await post('/api/test-invoice', { ivnum, execute });
+    const t = el('table', { class:'steps' });
+    for (const s of r.steps) t.append(el('tr', {}, el('td', { class: s.ok ? 'c-pass' : 'c-fail', text: s.ok ? '✓' : '✕' }), el('td', { text:s.name }), el('td', { class:'muted small', text:s.detail || '' })));
+    const body = el('div', {}, t);
+    if (r.result === 'dry run OK' && !status.dryRun) body.append(el('p', {}, on(el('button', { class:'btn primary', text:`Finalise ${r.ivnum} for real` }), 'click', () => testInvoice(true))));
+    else if (r.result === 'dry run OK') body.append(el('p', { class:'muted small', text:'Dry run is on, so nothing was changed.' }));
+    openDrawer(`${r.ivnum}: ${r.result}`, body);
+  } catch (e) { openDrawer('Test failed', el('p', { text:String(e.message || e) })); }
+  refresh();
+}
+on($('testBtn'), 'click', () => testInvoice(false));
+on($('testIv'), 'keydown', e => { if (e.key === 'Enter') testInvoice(false); });
+on($('filter'), 'input', render); on($('fCarrier'), 'change', render); on($('fStatus'), 'change', render);
+on($('csv'), 'click', () => { location.href = `/api/list/${view}?format=csv`; });
+on($('runNow'), 'click', async () => { await post('/api/run'); toast('Checking every Shipout invoice now, one by one.'); setTimeout(refresh, 1500); });
+
+let busy = false;
+async function refresh() { if (busy) return; busy = true; try { await loadStatus(); await loadList(); } catch (e) { console.error(e); } finally { busy = false; } }
+refresh();
+setInterval(() => { if (!$('drawer').classList.contains('open') && !document.hidden) refresh(); }, 20000);
+</script>
+</body>
+</html>

@@ -1,0 +1,45 @@
+services:
+  - type: web
+    name: agas-invoice-finalizer
+    runtime: node
+    plan: free
+    buildCommand: npm ci
+    startCommand: npm start
+    healthCheckPath: /healthz
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: FINALIZE_MODE
+        value: review
+      - key: DRY_RUN
+        value: "true"
+      - key: FINALIZE_PROCEDURE
+        value: FIR_CLOSEANINVOICE
+      - key: BALANCE_TO_SHIP_FIELD
+        value: CQUANT
+      - key: MEMO_SUBFORM
+        value: PINVOICESTEXT_SUBFORM
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: TURSO_URL
+        sync: false
+      - key: TURSO_TOKEN
+        sync: false
+      - key: DASHBOARD_USERS
+        sync: false
+      - key: PRIORITY_BASE_URL
+        sync: false
+      - key: PRIORITY_URL
+        sync: false
+      - key: PRIORITY_USERNAME
+        sync: false
+      - key: PRIORITY_PASSWORD
+        sync: false
+      - key: UPS_CLIENT_ID
+        sync: false
+      - key: UPS_CLIENT_SECRET
+        sync: false
+      - key: FEDEX_CLIENT_ID
+        sync: false
+      - key: FEDEX_CLIENT_SECRET
+        sync: false

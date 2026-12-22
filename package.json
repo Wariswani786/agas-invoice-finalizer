@@ -1,0 +1,23 @@
+{
+  "name": "agas-invoice-finalizer",
+  "version": "2.0.0",
+  "private": true,
+  "description": "24/7 tracker that finalises Shipout Amazon/eBay/Walmart sales invoices in Priority once the package is moving (SOP: Online Invoices Finalization)",
+  "main": "src/server.js",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node src/server.js",
+    "mock": "node src/server.js --mock",
+    "discover": "node src/discover.js",
+    "once": "node src/runOnce.js",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "priority-web-sdk": "^3.0.39",
+    "@libsql/client": "^0.15.0"
+  }
+}

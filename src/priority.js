@@ -133,11 +133,11 @@ const sdkErr = e => (e && (e.message || e.text || (typeof e === 'string' ? e : J
 async function openInvoiceForm(ivnum, messages) {
   await sdkLogin();
   let form;
-  form = await sdk.formStart('AINVOICES', msg => {
+  form = await withTimeout(sdk.formStart('AINVOICES', msg => {
     messages.push(msg);
     // Form-level warnings ("Are you sure?") are confirmed; errors are collected and fail the run.
     if (msg && msg.type === 'warning' && form) form.warningConfirm(1);
-  }, () => {}, config.priority.company, 1);
+  }, () => {}, config.priority.company, 1), 60000, 'opening Sales Invoices');
   await form.setSearchFilter({ or: 0, ignorecase: 1, QueryValues: [{ field: 'IVNUM', fromval: ivnum, toval: '', op: '=', sort: 0, isdesc: 0 }] });
   const rows = await form.getRows(1);
   const table = rows?.AINVOICES || rows?.[Object.keys(rows || {})[0]] || {};
@@ -147,19 +147,25 @@ async function openInvoiceForm(ivnum, messages) {
   return { form, row: first };
 }
 
+/** The Web SDK can leave a promise unresolved; never let a request hang on it. */
+function withTimeout(promise, ms, what) {
+  let t;
+  return Promise.race([promise, new Promise((_, rej) => { t = setTimeout(() => rej(new Error(`Timed out after ${ms / 1000}s waiting for Priority (${what})`)), ms); })]).finally(() => clearTimeout(t));
+}
+
 /** Walk a procedure's dialogs: confirm messages, refuse anything that asks for input. */
 async function runProcedure(form, ename, messages) {
-  let step = await form.activateStart(ename, 'P', () => {});
+  let step = await withTimeout(form.activateStart(ename, 'P', () => {}), 90000, 'finalise button');
   for (let i = 0; i < 15 && step; i++) {
     if (step.type === 'end') break;
     const proc = step.proc;
     if (step.type === 'message') {
       messages.push({ type: step.messagetype, message: step.message });
       if (step.messagetype === 'error') { await proc.message(0).catch(() => {}); throw new Error(`Priority: ${step.message}`); }
-      step = await proc.message(1);
+      step = await withTimeout(proc.message(1), 90000, 'confirmation');
       continue;
     }
-    if (step.type === 'inputHelp') { step = await proc.inputHelp(1); continue; }
+    if (step.type === 'inputHelp') { step = await withTimeout(proc.inputHelp(1), 90000, 'confirmation'); continue; }
     // The finalise button should not ask for parameters. Cancel rather than guess.
     if (step.type === 'inputFields') await proc.inputFields(0, { EditFields: [] }).catch(() => {});
     else if (step.type === 'inputOptions') await proc.inputOptions(0, 0).catch(() => {});
@@ -167,7 +173,7 @@ async function runProcedure(form, ename, messages) {
     else if (step.type === 'documentOptions') await proc.documentOptions(0, 0, 0).catch(() => {});
     throw new Error(`Finalise button asked for "${step.type}", which the system does not answer automatically`);
   }
-  await form.activateEnd().catch(() => {});
+  await withTimeout(form.activateEnd(), 20000, 'closing the button').catch(() => {});
 }
 
 const errorsIn = messages => messages.filter(m => m && (m.type === 'error' || m.messagetype === 'error')).map(m => m.message || m.text);
@@ -196,10 +202,13 @@ async function finalizeInvoice(ivnum, { clearChecking: uncheck = false } = {}) {
     const errs = errorsIn(messages);
     if (errs.length) throw new Error(`Priority: ${errs.join('; ')}`);
   } catch (e) {
-    if (/session|login|expired|connect/i.test(sdkErr(e))) sdkLoggedIn = false;
+    if (/session|login|expired|connect|timed out/i.test(sdkErr(e))) sdkLoggedIn = false;
+    // The button may have worked even if the SDK never answered: check Priority before failing.
+    const check = await getInvoiceById(iv).catch(() => null);
+    if (check?.final === 'Y') return { newIvnum: check.ivnum, messages: [`Priority did not answer (${sdkErr(e)}), but the invoice is final`] };
     throw new Error(sdkErr(e));
   } finally {
-    if (form) await form.endCurrentForm().catch(() => {});
+    if (form) await withTimeout(form.endCurrentForm(), 15000, 'closing the form').catch(() => {});
   }
   // Finalising gives the invoice a new number (e.g. T219912 -> IN264043816),
   // so confirm by Priority's internal id (IV), which does not change.

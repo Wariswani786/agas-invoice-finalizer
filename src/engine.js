@@ -205,6 +205,7 @@ function createEngine({ db, priority, track = carriers.track }) {
     if (ev.stage !== 'ready') throw new Error(`Not ready: ${ev.reason}`);
     if (ev.c === 'manual') throw new Error('Memo remarks not confirmed. Confirm it on the dashboard first');
 
+    if (!config.dryRun) await log('info', ivnum, `Finalise started by ${by}`);
     if (config.dryRun) {
       await log('dry-run', ivnum, `Would finalise (requested by ${by})${ev.d === 'will_clear' ? ', clearing Checking box first' : ''}`);
       return { ok: true, dryRun: true };
@@ -278,7 +279,13 @@ function createEngine({ db, priority, track = carriers.track }) {
         await db.client.batch(invs.map(inv => ({ sql: UPSERT_SQL, args: upsertArgs(inv, t) })), 'write');
       } else for (const inv of invs) await upsertInv(inv, t);
       // Anything no longer in the three statuses left Shipout (finalised or moved in Priority).
+      const left = await db.all(`SELECT ivnum FROM invoices WHERE in_queue=1 AND last_seen < ? AND finalized_at IS NULL`, [t]);
       await db.run(`UPDATE invoices SET in_queue=0, stage=CASE WHEN finalized_at IS NULL THEN 'left_shipout' ELSE stage END, updated_at=? WHERE in_queue=1 AND last_seen < ?`, [t, t]);
+      // Record the ones that left because they are now final in Priority (and their new number).
+      for (const { ivnum } of left) {
+        const f = await renumberedFinal(ivnum).catch(() => null);
+        if (f) await log('finalized', ivnum, `Seen as final in Priority, number ${f.ivnum}`);
+      }
 
       for (const [i, inv] of invs.entries()) {
         state.progress = { done: i, total: invs.length, current: inv.ivnum };

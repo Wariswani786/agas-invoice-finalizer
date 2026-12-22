@@ -19,16 +19,17 @@ function createEngine({ db, priority, track = carriers.track }) {
 
   const getInv = ivnum => db.get('SELECT * FROM invoices WHERE ivnum = ?', [ivnum]);
 
-  async function upsertInv(inv, t = now()) {
-    await db.run(`INSERT INTO invoices (ivnum,iv,status,ivdate,customer,ordname,reference,total,channel,details,airwaybill,checking,first_seen,last_seen,in_queue,updated_at)
+  const UPSERT_SQL = `INSERT INTO invoices (ivnum,iv,status,ivdate,customer,ordname,reference,total,channel,details,airwaybill,checking,first_seen,last_seen,in_queue,updated_at)
       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,1,?)
       ON CONFLICT(ivnum) DO UPDATE SET iv=excluded.iv,status=excluded.status,ivdate=excluded.ivdate,customer=excluded.customer,ordname=excluded.ordname,
       reference=excluded.reference,total=excluded.total,channel=excluded.channel,details=excluded.details,airwaybill=excluded.airwaybill,
-      checking=excluded.checking,last_seen=excluded.last_seen,in_queue=1,updated_at=excluded.updated_at`,
-    [inv.ivnum, inv.iv ?? null, inv.status ?? null, inv.ivdate ?? null, inv.customer ?? null, inv.ordname ?? null, inv.reference ?? null,
-      inv.total ?? null, inv.channel ?? null, inv.details ?? null, inv.airwaybill ?? null, inv.checking ?? null, t, t, t]);
-  }
+      checking=excluded.checking,last_seen=excluded.last_seen,in_queue=1,updated_at=excluded.updated_at`;
+  const upsertArgs = (inv, t) => [inv.ivnum, inv.iv ?? null, inv.status ?? null, inv.ivdate ?? null, inv.customer ?? null, inv.ordname ?? null, inv.reference ?? null,
+    inv.total ?? null, inv.channel ?? null, inv.details ?? null, inv.airwaybill ?? null, inv.checking ?? null, t, t, t];
 
+  async function upsertInv(inv, t = now()) {
+    return db.run(UPSERT_SQL, upsertArgs(inv, t));
+  }
   async function setFinal(ivnum, { stage = 'finalized', at = now(), by, finalIvnum = null, note = null }) {
     await db.run(`UPDATE invoices SET stage=?, finalized_at=?, finalized_by=?, final_ivnum=COALESCE(?, final_ivnum), finalize_note=?, in_queue=0, updated_at=? WHERE ivnum=?`,
       [stage, at, by, finalIvnum, note, now(), ivnum]);
@@ -67,6 +68,7 @@ function createEngine({ db, priority, track = carriers.track }) {
       events_json=excluded.events_json,error=excluded.error,checked_at=excluded.checked_at`,
     [tn, det.carrier, ivnum, r.status || null, r.statusLabel || null, r.location || null, mv.moved ? 1 : 0, mv.note,
       JSON.stringify((r.events || []).slice(0, 30)), r.error || null, now()]);
+    if (r.rateLimited) return { tn, carrier: det.carrier, kind: 'deferred', label: 'Carrier busy, retry next cycle', note: r.error };
     if (r.error) return { tn, carrier: det.carrier, kind: 'error', label: 'Lookup failed', note: `${det.carrier.toUpperCase()}: ${r.error}` };
     return { tn, carrier: det.carrier, kind: mv.moved ? 'moved' : (r.status === 'exception' ? 'exception' : 'not_moved'), label: r.statusLabel, location: r.location, note: mv.note };
   }
@@ -121,6 +123,7 @@ function createEngine({ db, priority, track = carriers.track }) {
     const age = daysSince(inv.ivdate || prev.first_seen);
     if (has('fix')) res.a = 'fix';
     else if (has('error')) res.a = 'error';
+    else if (has('deferred')) res.a = 'deferred';
     else if (has('exception')) res.a = 'exception';
     else if (pk.every(p => p.kind === 'moved')) res.a = 'pass';
     else if (has('usps_pending')) res.a = 'usps';
@@ -153,7 +156,7 @@ function createEngine({ db, priority, track = carriers.track }) {
     else if (res.a === 'exception') [stage, reason] = ['carrier_exception', res.an];
     else if (res.a === 'usps') [stage, reason] = ['usps_manual', res.c === 'fail' ? `Check USPS. Also memo: ${res.cn}` : 'Check the USPS link, then Finalise'];
     else if (res.a === 'stuck') [stage, reason] = ['stuck', `No carrier scan ${Math.floor(age)} days after shipout. ${res.an}`];
-    else if (res.a === 'waiting') [stage, reason] = ['waiting', res.an];
+    else if (res.a === 'waiting' || res.a === 'deferred') [stage, reason] = ['waiting', res.an];
     else if (res.c === 'fail' || res.c === 'error') [stage, reason] = ['memo_cleanup', res.cn];
     else [stage, reason] = ['ready', res.c === 'manual' ? 'All checks pass. Memo needs a quick look' : 'All SOP checks pass'];
 
@@ -260,14 +263,20 @@ function createEngine({ db, priority, track = carriers.track }) {
   async function runCycle(trigger = 'timer') {
     if (state.running) return { skipped: 'already running' };
     state.running = true;
+    const awake = keepAwake();
     const started = now();
     const run = await db.run('INSERT INTO runs (started_at) VALUES (?)', [started]);
     const summary = { trigger, invoices: 0, checked: 0, stages: {}, finalized: 0, finalizeErrors: 0, dryRun: config.dryRun, mode: config.finalizeMode };
     try {
+      state.progress = { done: 0, total: 0, current: 'Loading invoices from Priority' };
       const invs = await priority.listShipoutInvoices();
       summary.invoices = invs.length;
+      state.progress = { done: 0, total: invs.length, current: 'Saving' };
       const t = now();
-      for (const inv of invs) await upsertInv(inv, t);
+      // One round trip for all invoices (Turso may be far away).
+      if (db.client?.batch) {
+        await db.client.batch(invs.map(inv => ({ sql: UPSERT_SQL, args: upsertArgs(inv, t) })), 'write');
+      } else for (const inv of invs) await upsertInv(inv, t);
       // Anything no longer in the three statuses left Shipout (finalised or moved in Priority).
       await db.run(`UPDATE invoices SET in_queue=0, stage=CASE WHEN finalized_at IS NULL THEN 'left_shipout' ELSE stage END, updated_at=? WHERE in_queue=1 AND last_seen < ?`, [t, t]);
 
@@ -295,13 +304,28 @@ function createEngine({ db, priority, track = carriers.track }) {
       await db.run('UPDATE runs SET finished_at=?, summary_json=?, error=? WHERE id=?', [now(), JSON.stringify(summary), e.message, run.lastInsertRowid]).catch(() => {});
       await log('error', null, `Cycle failed: ${e.message}`);
     } finally {
+      clearInterval(awake);
       state.running = false; state.progress = null;
       state.lastRun = now(); state.lastSummary = summary;
     }
     return summary;
   }
 
+  /**
+   * Render's free plan stops an instance after 15 minutes with no visitors, which
+   * would cut a check cycle in half. While a cycle runs, ping our own public URL.
+   * KEEP_AWAKE=always keeps it up all the time (so the 30-minute checks never stop).
+   */
+  function keepAwake() {
+    const url = process.env.RENDER_EXTERNAL_URL;
+    if (!url) return null;
+    return setInterval(() => fetch(`${url}/healthz`).catch(() => {}), 5 * 60000);
+  }
+
   function start() {
+    if (process.env.RENDER_EXTERNAL_URL && /^always$/i.test(process.env.KEEP_AWAKE || '')) {
+      setInterval(() => fetch(`${process.env.RENDER_EXTERNAL_URL}/healthz`).catch(() => {}), 10 * 60000);
+    }
     const tick = async () => {
       state.nextRun = null;
       await runCycle('timer');

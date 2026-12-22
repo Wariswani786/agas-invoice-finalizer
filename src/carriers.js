@@ -14,6 +14,9 @@ const retryAfterMs = res => {
   const n = Number(v);
   return Number.isFinite(n) && n > 0 ? n * 1000 : 30000;
 };
+class RateLimited extends Error {
+  constructor(name) { super(`${name} is limiting requests (429). Will re-check next cycle`); this.rateLimited = true; }
+}
 const tokens = { ups: { t: null, exp: 0 }, fedex: { t: null, exp: 0 } };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
@@ -80,7 +83,7 @@ async function trackUPS(tn) {
     }));
     data = await res.json().catch(() => ({}));
     if (res.status === 401) { tokens.ups.t = null; continue; }
-    if (res.status === 429) { limiters.ups.pause(retryAfterMs(res)); continue; }
+    if (res.status === 429) { limiters.ups.pause(Math.max(60000, retryAfterMs(res))); throw new RateLimited('UPS'); }
     if (res.status < 500) break;
     await sleep(2000 * (attempt + 1));
   }
@@ -120,7 +123,7 @@ async function trackFedEx(tn) {
     }));
     data = await res.json().catch(() => ({}));
     if (res.status === 401) { tokens.fedex.t = null; continue; }
-    if (res.status === 429) { limiters.fedex.pause(retryAfterMs(res)); continue; }
+    if (res.status === 429) { limiters.fedex.pause(Math.max(60000, retryAfterMs(res))); throw new RateLimited('FedEx'); }
     if (res.status < 500) break;
     await sleep(2000 * (attempt + 1));
   }
@@ -176,11 +179,13 @@ function movedBeyondOrigin(result, origin = config.origin, rule = config.moveRul
 
 async function track(tn, carrier) {
   try {
+    const lim = limiters[carrier];
+    if (lim && lim.stats().pausedUntil) throw new RateLimited(lim.name);
     if (carrier === 'ups') return await trackUPS(tn);
     if (carrier === 'fedex') return await trackFedEx(tn);
     return { carrier, tn, error: 'Not an API carrier' };
   } catch (err) {
-    return { carrier, tn, error: err.message };
+    return { carrier, tn, error: err.message, rateLimited: !!err.rateLimited };
   }
 }
 

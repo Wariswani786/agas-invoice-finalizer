@@ -123,8 +123,12 @@ async function main() {
   });
 
   app.post('/api/finalize', async (req, res) => {
-    const ivnums = Array.isArray(req.body?.ivnums) ? req.body.ivnums.slice(0, 100) : [];
+    const ivnums = Array.isArray(req.body?.ivnums) ? req.body.ivnums.map(String).slice(0, 100) : [];
     const uspsConfirmed = !!req.body?.uspsConfirmed;
+    // Every invoice must be named again in the confirmation the person accepted.
+    const confirmed = Array.isArray(req.body?.confirmedIvnums) ? req.body.confirmedIvnums.map(String) : [];
+    if (!ivnums.length || req.body?.confirmed !== true || ivnums.some(iv => !confirmed.includes(iv)))
+      return res.status(400).json({ error: 'Each invoice must be confirmed before it is finalised' });
     const results = [];
     for (const ivnum of ivnums) {
       try { results.push({ ivnum, ...(await engine.finalizeOne(ivnum, who(req), { uspsConfirmed })) }); }
@@ -136,7 +140,8 @@ async function main() {
   app.post('/api/test-invoice', async (req, res) => {
     const ivnum = String(req.body?.ivnum || '').trim().toUpperCase();
     if (!/^[A-Z]{0,3}\d+$/.test(ivnum)) return res.status(400).json({ error: 'Enter an invoice number like T219912' });
-    res.json(await engine.testOne(ivnum, { execute: !!req.body?.execute, by: who(req) }));
+    const execute = req.body?.execute === true && req.body?.confirmed === true && req.body?.confirmedIvnums?.[0] === ivnum;
+    res.json(await engine.testOne(ivnum, { execute, by: who(req) }));
   });
 
   app.get('/api/log', async (req, res) => res.json(await db.all('SELECT * FROM log ORDER BY id DESC LIMIT 400')));

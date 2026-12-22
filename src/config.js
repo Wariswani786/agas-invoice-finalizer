@@ -34,7 +34,7 @@ const config = {
   origin: { city: (e.ORIGIN_CITY || 'Philadelphia').toUpperCase(), state: (e.ORIGIN_STATE || 'PA').toUpperCase() },
   // pickup = any real carrier scan counts as moved (pickup/origin scan). origin = must be scanned outside the origin city.
   moveRule: (e.MOVE_RULE || 'pickup').toLowerCase() === 'origin' ? 'origin' : 'pickup',
-  finalizeMode: (e.FINALIZE_MODE || 'review').toLowerCase() === 'auto' ? 'auto' : 'review',
+  finalizeMode: 'review', // fixed: only a person's confirmed click finalises
   dryRun: bool(e.DRY_RUN, true),
   finalizeProcedure: (e.FINALIZE_PROCEDURE || '').trim(),
   maxFinalizePerCycle: int(e.MAX_FINALIZE_PER_CYCLE, 25),

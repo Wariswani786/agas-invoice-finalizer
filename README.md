@@ -17,7 +17,7 @@ Every 30 minutes (and on start-up) it:
 
 **USPS** has no API here: USPS rows are highlighted, with a direct usps.com link for the tracking number, a **Moving · Finalise** button and a **Not yet** button.
 
-**Finalising** is always a button a signed-in person presses. It re-reads the invoice in Priority, re-runs every check, then through the Priority Web SDK unticks Checking (eBay/Walmart), presses *Finalize Invoice/Memo-Agas* (`FIR_CLOSEANINVOICE`), and confirms in Priority that it is final, recording the new invoice number (e.g. T219912 → IN264043816). `DRY_RUN=true` goes through every step without finalising.
+**Finalising never happens on its own.** The 30-minute cycle only checks. An invoice is finalised only when a signed-in person clicks Finalise and confirms a dialog that lists every invoice by number; the server refuses any finalise request that does not name each invoice as confirmed. It re-reads the invoice in Priority, re-runs every check, then through the Priority Web SDK unticks Checking (eBay/Walmart), presses *Finalize Invoice/Memo-Agas* (`FIR_CLOSEANINVOICE`), and confirms in Priority that it is final, recording the new invoice number (e.g. T219912 → IN264043816). `DRY_RUN=true` goes through every step without finalising.
 
 ## Run locally
 

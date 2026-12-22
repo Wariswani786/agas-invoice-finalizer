@@ -289,13 +289,8 @@ function createEngine({ db, priority, track = carriers.track }) {
         } catch (e) { await log('error', inv.ivnum, `Check failed: ${e.message}`); summary.stages.error = (summary.stages.error || 0) + 1; }
       }
 
-      if (config.finalizeMode === 'auto') {
-        const ready = await db.all(`SELECT ivnum FROM invoices WHERE in_queue=1 AND stage='ready' AND check_c='pass' ORDER BY ivdate LIMIT ?`, [config.maxFinalizePerCycle]);
-        for (const { ivnum } of ready) {
-          try { const r = await finalizeOne(ivnum, 'auto'); if (!r.dryRun) summary.finalized++; }
-          catch (e) { summary.finalizeErrors++; await log('error', ivnum, `Auto finalise failed: ${e.message}`); }
-        }
-      }
+      // The cycle never finalises. Finalising only happens when a signed-in person
+      // confirms specific invoices on the dashboard (see /api/finalize).
       state.lastError = null;
       await db.run('UPDATE runs SET finished_at=?, summary_json=?, error=? WHERE id=?', [now(), JSON.stringify(summary), null, run.lastInsertRowid]);
       await log('info', null, `Cycle done: ${summary.invoices} invoices, ${JSON.stringify(summary.stages)}`);

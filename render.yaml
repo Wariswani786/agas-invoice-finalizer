@@ -9,8 +9,6 @@ services:
     envVars:
       - key: NODE_VERSION
         value: "22"
-      - key: FINALIZE_MODE
-        value: review
       - key: DRY_RUN
         value: "true"
       - key: FINALIZE_PROCEDURE

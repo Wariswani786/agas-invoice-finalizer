@@ -181,7 +181,7 @@ function checks(r) {
 async function loadStatus() {
   status = await api('/api/status');
   const c = status.counts;
-  $('modePill').replaceChildren(el('span', { class:'dot', style:`background:${status.dryRun ? 'var(--warn)' : 'var(--good)'}` }), status.dryRun ? 'Dry run · nothing is finalised' : status.mode === 'auto' ? 'Live · auto-finalise' : 'Live · you press Finalise');
+  $('modePill').replaceChildren(el('span', { class:'dot', style:`background:${status.dryRun ? 'var(--warn)' : 'var(--good)'}` }), status.dryRun ? 'Dry run · nothing is finalised' : 'Live · only you finalise, one confirm per batch');
   if (status.running && status.progress) {
     const p = status.progress, pct = Math.round(100 * p.done / Math.max(1, p.total));
     $('runPill').replaceChildren(`Checking ${p.done}/${p.total} `, el('span', { class:'prog' }, el('i', { style:`width:${pct}%` })));
@@ -294,11 +294,12 @@ function renderBulk() {
 
 async function finalize(ivnums, { uspsConfirmed = false, label = '' } = {}) {
   if (!ivnums.length) return;
-  const msg = (label ? label + '\n\n' : '') + (status.dryRun ? `Dry run: go through every step for ${ivnums.length} invoice(s) without changing Priority.` : `Finalise ${ivnums.length} invoice(s) in Priority (${ivnums.slice(0, 6).join(', ')}${ivnums.length > 6 ? '…' : ''})? This cannot be undone.`);
+  const names = ivnums.map(iv => { const r = rows.find(x => x.ivnum === iv); return `• ${iv}${r ? `  ${r.customer || ''}  ${money(r.total)}` : ''}`; }).join('\n');
+  const msg = (label ? label + '\n\n' : '') + (status.dryRun ? `DRY RUN (nothing changes in Priority). Test these ${ivnums.length} invoice(s)?\n\n${names}` : `FINALISE these ${ivnums.length} invoice(s) in Priority? This cannot be undone.\n\n${names}`);
   if (!confirm(msg)) return;
   openDrawer(`Finalising ${ivnums.length}…`, el('p', { class:'muted', text:'Re-checking each invoice in Priority, then pressing the finalise button. Keep this open.' }));
   try {
-    const res = await post('/api/finalize', { ivnums, uspsConfirmed });
+    const res = await post('/api/finalize', { ivnums, uspsConfirmed, confirmed: true, confirmedIvnums: ivnums });
     const t = el('table', { class:'steps' });
     for (const r of res.results) t.append(el('tr', {}, el('td', { class: r.ok ? 'c-pass' : 'c-fail', text: r.ok ? '✓' : '✕' }), el('td', { class:'mono', text:r.ivnum }), el('td', { text: r.ok ? (r.dryRun ? 'Would be finalised (dry run)' : r.already ? `Already final${r.newIvnum ? ' as ' + r.newIvnum : ''}` : `Finalised as ${r.newIvnum || r.ivnum}`) : r.error })));
     const okN = res.results.filter(r => r.ok).length;
@@ -350,7 +351,7 @@ async function testInvoice(execute) {
   if (execute && !confirm(`Finalise ${ivnum} in Priority? This cannot be undone.`)) return;
   openDrawer(`Testing ${ivnum}…`, el('p', { class:'muted', text:'Checking Priority, the carrier and the Web SDK. This can take up to a minute.' }));
   try {
-    const r = await post('/api/test-invoice', { ivnum, execute });
+    const r = await post('/api/test-invoice', { ivnum, execute, confirmed: execute, confirmedIvnums: execute ? [ivnum.toUpperCase()] : [] });
     const t = el('table', { class:'steps' });
     for (const s of r.steps) t.append(el('tr', {}, el('td', { class: s.ok ? 'c-pass' : 'c-fail', text: s.ok ? '✓' : '✕' }), el('td', { text:s.name }), el('td', { class:'muted small', text:s.detail || '' })));
     const body = el('div', {}, t);

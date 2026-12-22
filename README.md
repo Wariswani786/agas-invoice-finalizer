@@ -13,7 +13,7 @@ Every 30 minutes (and on start-up) it:
    - **B. Quantity = Balance to Ship** (`CQUANT`) on every line.
    - **C. Memo remarks**: nothing after "Thank you… your business is always appreciated".
    - **D. Checking box** cleared on eBay/Walmart right before finalising.
-4. Sorts invoices into queues: Ready, USPS to check, Memo, Waiting for carrier, Not tracking → Aida, Qty mismatch → Alfia & Gloria, Fix in Priority. Plus *All shipments*, *Finalised* (with the new IN number, who and when) and *Activity log*.
+4. Sorts invoices into queues: Ready, USPS to check, Memo, Waiting for carrier, Not tracking → Arooj, Qty mismatch → Alfia & Gloria, Fix in Priority → Kavi Shiekh. Plus *All shipments*, *Finalised* (with the new IN number, who and when) and *Activity log*.
 
 **USPS** has no API here: USPS rows are highlighted, with a direct usps.com link for the tracking number, a **Moving · Finalise** button and a **Not yet** button.
 

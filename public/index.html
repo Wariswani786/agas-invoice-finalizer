@@ -141,9 +141,9 @@ const VIEWS = [
   { key:'usps', group:'q', label:'USPS to check', hint:'Open USPS, then Finalise', color:'var(--warn)', help:'USPS is checked by eye. Open the USPS link; if the package is moving click “Moving · Finalise”. If not, click “Not yet” and it comes back in 12 hours.' },
   { key:'memo', group:'q', label:'Memo remarks', hint:'Extra text below the thank-you line', color:'var(--warn)', help:'Move the extra text to the “Invoice/Memo - Remarks - Agas” tab in Priority, then click “Fixed, re-check”.' },
   { key:'waiting', group:'q', label:'Waiting for carrier', hint:'Label created, no scan yet', color:'var(--muted)', help:'The carrier has not scanned these yet. They are re-checked every cycle.' },
-  { key:'aida', group:'q', label:'Not tracking → Aida', hint:'No scan after 2 days', color:'var(--serious)', help:'No carrier scan more than 2 days after Shipout. Export the CSV and send it to Aida.' },
+  { key:'aida', group:'q', label:'Not tracking → Arooj', hint:'No scan after 2 days', color:'var(--serious)', help:'No carrier scan more than 2 days after Shipout. Export the CSV and send it to Arooj.' },
   { key:'alfia', group:'q', label:'Qty mismatch → Alfia & Gloria', hint:'Quantity ≠ Balance to Ship', color:'var(--crit)', help:'Quantity and Balance to Ship differ on at least one line. Export the CSV and send it to Alfia and Gloria.' },
-  { key:'fix', group:'q', label:'Fix in Priority', hint:'Bad tracking or carrier errors', color:'var(--crit)', help:'Missing or mistyped tracking numbers, order numbers in the tracking field, carrier exceptions or lookup errors.' },
+  { key:'fix', group:'q', label:'Fix in Priority → Kavi Shiekh', hint:'Bad tracking or carrier errors', color:'var(--crit)', help:'Missing or mistyped tracking numbers, order numbers in the tracking field, carrier exceptions or lookup errors. Export the CSV and send it to Kavi Shiekh.' },
   { key:'all', group:'r', label:'All shipments', hint:'Every Shipout invoice with its carrier status', help:'Everything currently in ShipOut Amaz, Shipout eBay and Ship walmart, with the latest UPS/FedEx status.' },
   { key:'finalized', group:'r', label:'Finalised', hint:'History', color:'var(--good)', help:'Every invoice finalised through this system: the new IN number, who pressed Finalise and when.' },
   { key:'log', group:'r', label:'Activity log', hint:'What the system did', help:'Every check cycle, USPS mark, finalise and error.' },
@@ -202,7 +202,7 @@ async function loadStatus() {
   mk('q', $('navQueues')); mk('r', $('navRecords'));
 
   const k = $('kpis'); k.replaceChildren();
-  for (const [key, n, sub] of [['ready', c.ready, 'Ready to finalise'], ['usps', c.usps, 'USPS to check'], ['waiting', c.waiting, 'Waiting for carrier'], ['aida', c.aida, 'Not tracking > 2 days'], ['alfia', c.alfia, 'Qty mismatch'], ['finalized', c.finalizedToday, 'Finalised, last 24 h']]) {
+  for (const [key, n, sub] of [['ready', c.ready, 'Ready to finalise'], ['usps', c.usps, 'USPS to check'], ['waiting', c.waiting, 'Waiting for carrier'], ['aida', c.aida, 'Not tracking > 2 days → Arooj'], ['alfia', c.alfia, 'Qty mismatch'], ['finalized', c.finalizedToday, 'Finalised, last 24 h']]) {
     const v = VIEWS.find(x => x.key === key);
     k.append(on(el('button', { class:'kpi' + (key === view ? ' active' : '') }, el('div', { class:'l' }, el('span', { class:'dot', style:`background:${v.color}` }), v.label), el('div', { class:'n', text:String(n) }), el('div', { class:'h', text: sub })), 'click', () => go(key)));
   }

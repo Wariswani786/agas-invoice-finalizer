@@ -78,7 +78,7 @@ async function main() {
     if (req.query.format === 'csv') {
       const cols = ['ivnum', 'final_ivnum', 'ivdate', 'customer', 'status', 'channel', 'ordname', 'reference', 'total', 'tns', 'carrier', 'carrier_label', 'stage', 'stage_reason', 'check_a_note', 'check_b_note', 'check_c_note', 'finalized_at', 'finalized_by'];
       const cell = v => `"${String(Array.isArray(v) ? v.join(' ') : v ?? '').replace(/"/g, '""')}"`;
-      res.set('Content-Type', 'text/csv').set('Content-Disposition', `attachment; filename="${name}-${new Date().toISOString().slice(0, 10)}.csv"`);
+      res.set('Content-Type', 'text/csv').set('Content-Disposition', `attachment; filename="${({ aida: 'not-tracking-arooj', fix: 'fix-in-priority-kavi-shiekh', alfia: 'qty-mismatch-alfia-gloria' })[name] || name}-${new Date().toISOString().slice(0, 10)}.csv"`);
       return res.send([cols.join(','), ...rows.map(r => cols.map(c => cell(r[c])).join(','))].join('\n'));
     }
     res.json(rows);
